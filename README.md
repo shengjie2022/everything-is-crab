@@ -1,10 +1,10 @@
 # 蟹化进化 2
 
-一款从软体幼体开始的生态进化动作游戏。玩家在四片生态区捕食、躲避天敌、选择进化，并在第五分钟迎战潮汐巨兽。这是用于作品集展示的 **Unity 试玩版 1.0.4**，目前仍处于玩法验证阶段。
+一款从软体幼体开始的生态进化动作游戏。玩家在四片生态区捕食、躲避天敌、选择进化，并在第五分钟迎战潮汐巨兽。这是用于作品集展示的 **Unity 试玩版 1.0.5**，目前仍处于玩法验证阶段。
 
 **平台：** Windows　 **引擎：** Unity 2022.3.22f1　 **模式：** 单人
 
-[下载 Windows 试玩包](https://github.com/shengjie2022/everything-is-crab/releases/download/v1.0.4-demo/CrabEvolution2-Windows-1.0.4.zip) · [下载 Unity 工程包](https://github.com/shengjie2022/everything-is-crab/releases/download/v1.0.4-demo/CrabEvolution2-Unity-Project-1.0.4.zip) · [查看 1.0.4 版本页](https://github.com/shengjie2022/everything-is-crab/releases/tag/v1.0.4-demo)
+[下载 Windows 试玩包](https://github.com/shengjie2022/everything-is-crab/releases/download/v1.0.5-demo/CrabEvolution2-Windows-1.0.5.zip) · [下载 Unity 工程包](https://github.com/shengjie2022/everything-is-crab/releases/download/v1.0.5-demo/CrabEvolution2-Unity-Project-1.0.5.zip) · [查看 1.0.5 版本页](https://github.com/shengjie2022/everything-is-crab/releases/tag/v1.0.5-demo)
 
 ![潮线分支后的试炼](CrabEvolutionUnity/Docs/coast-trial-1.0.3.png)
 
@@ -17,6 +17,8 @@
 ![搁浅鱼群事件](CrabEvolutionUnity/Docs/coast-decision-1.0.3.png)
 
 1.0.4 修正了角色、敌人附肢越出贴图范围时出现的平直截边。新贴图保留透明边距，并让各动作帧以同一身体中心对齐。可查看[角色与生物预览](CrabEvolutionUnity/Docs/sprite-edge-preview-1.0.4.png)和[逐帧对照](CrabEvolutionUnity/Docs/sprite-edge-motion-1.0.4.png)。
+
+1.0.5 将标题、局内信息、进化选择、生态抉择、谱系和结算迁到 Unity 的 **uGUI 2D Canvas**。世界始终使用正交相机与 SpriteRenderer 绘制；工程默认编辑模式也已设为 2D。可查看 [Canvas 标题画面](CrabEvolutionUnity/Docs/canvas-title-1.0.5.png)、[局内 HUD](CrabEvolutionUnity/Docs/canvas-world-1.0.5.png)和[潮线选择](CrabEvolutionUnity/Docs/canvas-coast-1.0.5.png)。
 
 ## 操作
 
@@ -41,7 +43,7 @@
 
 当前 Unity 工程位于 [`CrabEvolutionUnity/`](CrabEvolutionUnity/)，打开方式、构建说明与已知限制见[工程 README](CrabEvolutionUnity/README.md)。核心设计与验收规则见[《前三分钟决策闭环》](<CrabEvolutionUnity/Docs/《蟹化进化2》前三分钟决策闭环 v2.2.md>)。
 
-仓库根目录的 `index.html`、`src/` 和 `styles/` 是较早的 Electron 原型；**本页的试玩入口与玩法说明以 Unity 1.0.4 为准**。
+仓库根目录的 `index.html`、`src/` 和 `styles/` 是较早的 Electron 原型；**本页的试玩入口与玩法说明以 Unity 1.0.5 为准**。
 
 ## 当前状态
 

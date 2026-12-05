@@ -6,7 +6,9 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public static class CrabBuilder
 {
@@ -18,14 +20,30 @@ public static class CrabBuilder
         ValidateData();
         Directory.CreateDirectory("Assets/Scenes");
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var cameraObject = new GameObject("World Camera", typeof(Camera));
+        cameraObject.tag = "MainCamera";
+        cameraObject.transform.position = new Vector3(0, 0, -10);
+        var camera = cameraObject.GetComponent<Camera>();
+        camera.orthographic = true;
+        camera.orthographicSize = 8.5f;
+        camera.backgroundColor = new Color(.035f, .06f, .075f);
         new GameObject("Crab Evolution Game").AddComponent<CrabGame>();
+        var canvasObject = new GameObject("Game UI · 2D Canvas", typeof(Canvas),
+            typeof(CanvasScaler), typeof(GraphicRaycaster));
+        var canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = camera;
+        canvas.planeDistance = 1f;
+        canvas.sortingOrder = 100;
+        canvasObject.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+        new GameObject("UI EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new InvalidOperationException("Could not save Crab Evolution scene.");
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         PlayerSettings.companyName = "Sheng Jie Portfolio";
         PlayerSettings.productName = "Crab Evolution 2";
-        PlayerSettings.bundleVersion = "1.0.3";
+        PlayerSettings.bundleVersion = "1.0.5";
         PlayerSettings.defaultScreenWidth = 1280;
         PlayerSettings.defaultScreenHeight = 720;
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -41,11 +59,11 @@ public static class CrabBuilder
     {
         ValidateData();
         if (!File.Exists(ScenePath)) CreateScene();
-        PlayerSettings.bundleVersion = "1.0.3";
-        Directory.CreateDirectory("Builds/Windows-1.0.3");
+        PlayerSettings.bundleVersion = "1.0.5";
+        Directory.CreateDirectory("Builds/Windows-1.0.5");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = new[] { ScenePath },
-            locationPathName = Path.GetFullPath("Builds/Windows-1.0.3/CrabEvolution2.exe"),
+            locationPathName = Path.GetFullPath("Builds/Windows-1.0.5/CrabEvolution2.exe"),
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
         });

@@ -4,6 +4,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using UiText = UnityEngine.UI.Text;
 
 namespace CrabEvolution
 {
@@ -100,7 +103,13 @@ namespace CrabEvolution
         private SpriteRenderer playerRenderer;
         private Font font;
         private GUIStyle label, small, heading, title, button, muted, tiny, enemyName;
-        private Texture2D white;
+        private Canvas uiCanvas;
+        private RectTransform uiRoot, uiParent, uiViewport, uiScrollContent;
+        private readonly List<Image> uiImages = new List<Image>();
+        private readonly List<UiText> uiTexts = new List<UiText>();
+        private readonly List<Button> uiButtons = new List<Button>();
+        private int usedImages, usedTexts, usedButtons;
+        private string queuedUiAction;
         private AudioSource sfxSource;
         private AudioClip hitSound, hurtSound, skillSound, evolutionSound;
         private Screen screen = Screen.Title;
@@ -152,8 +161,6 @@ namespace CrabEvolution
             worldCamera.orthographicSize = 8.5f;
             worldCamera.backgroundColor = new Color(.035f, .06f, .075f);
             worldCamera.transform.position = new Vector3(0, 0, -10);
-            white = new Texture2D(1, 1);
-            white.SetPixel(0, 0, Color.white); white.Apply();
             var audioObject = new GameObject("Combat audio");
             sfxSource = audioObject.AddComponent<AudioSource>();
             sfxSource.playOnAwake = false; sfxSource.spatialBlend = 0; sfxSource.volume = .36f;
@@ -163,6 +170,7 @@ namespace CrabEvolution
             evolutionSound = MakeTone("Evolution", 300f, 680f, .35f, .45f);
             font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "SimHei", "Arial" }, 16);
             BuildSprites(); BuildWorld(); LoadBank();
+            Create2DCanvas();
             playerObject = MakeSpriteObject("Player", sprites["player"], Vector2.zero, 5, 1.1f);
             playerRenderer = playerObject.GetComponent<SpriteRenderer>();
             playerObject.SetActive(false);
@@ -189,6 +197,25 @@ namespace CrabEvolution
                 UnityEngine.Screen.SetResolution(1280, 720, false);
                 StartRun();
                 StartCoroutine(CaptureAfterFrame());
+            }
+            int titleCaptureIndex = Array.IndexOf(args, "-crab-ui-capture-title");
+            if (titleCaptureIndex >= 0 && titleCaptureIndex + 1 < args.Length)
+            {
+                capturePath = args[titleCaptureIndex + 1];
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(capturePath)));
+                UnityEngine.Screen.SetResolution(1280, 720, false);
+                screen = Screen.Title;
+                StartCoroutine(CaptureGuiAfterFrame());
+            }
+            int treeCaptureIndex = Array.IndexOf(args, "-crab-ui-capture-tree");
+            if (treeCaptureIndex >= 0 && treeCaptureIndex + 1 < args.Length)
+            {
+                capturePath = args[treeCaptureIndex + 1];
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(capturePath)));
+                UnityEngine.Screen.SetResolution(1280, 720, false);
+                StartRun();
+                screen = Screen.Evolution;
+                StartCoroutine(CaptureGuiAfterFrame());
             }
             int sequenceIndex = Array.IndexOf(args, "-crab-capture-sequence");
             if (sequenceIndex >= 0 && sequenceIndex + 1 < args.Length)
@@ -418,6 +445,25 @@ namespace CrabEvolution
                 " base-name=" + CrabData.ById["base"].Name +
                 " first-form=" + CurrentFormName());
             RunBuildSmokeCheck();
+            screen = Screen.Title;
+            LateUpdate();
+            bool canvasReady = worldCamera.orthographic && uiCanvas != null &&
+                uiCanvas.renderMode == RenderMode.ScreenSpaceCamera && usedButtons >= 2;
+            if (canvasReady)
+            {
+                var pointer = new PointerEventData(EventSystem.current) {
+                    button = PointerEventData.InputButton.Left
+                };
+                ExecuteEvents.Execute(uiButtons[0].gameObject, pointer,
+                    ExecuteEvents.pointerClickHandler);
+            }
+            LateUpdate();
+            bool canvasStartButton = screen == Screen.Playing;
+            screen = Screen.Evolution;
+            LateUpdate();
+            bool canvasTree = uiViewport.gameObject.activeSelf && usedTexts > 0;
+            Debug.Log("[CrabSmoke] canvas-2d=" + canvasReady +
+                " start-button=" + canvasStartButton + " tree-scroll=" + canvasTree);
             Application.Quit();
         }
 
@@ -2456,12 +2502,7 @@ namespace CrabEvolution
         {
             yield return new WaitForSecondsRealtime(.8f);
             yield return new WaitForEndOfFrame();
-            var frame = new Texture2D(UnityEngine.Screen.width, UnityEngine.Screen.height,
-                TextureFormat.RGB24, false);
-            frame.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
-            frame.Apply();
-            File.WriteAllBytes(capturePath, frame.EncodeToPNG());
-            Destroy(frame);
+            CaptureWorldFrame(capturePath);
             Debug.Log("[CrabCapture] ui=" + capturePath);
             Application.Quit();
         }
@@ -3495,13 +3536,55 @@ namespace CrabEvolution
             }
         }
 
-        private void OnGUI()
+        private void Create2DCanvas()
         {
-            if (font == null) return;
+            var canvasObject = GameObject.Find("Game UI · 2D Canvas");
+            if (canvasObject == null)
+                canvasObject = new GameObject("Game UI · 2D Canvas", typeof(Canvas),
+                    typeof(CanvasScaler), typeof(GraphicRaycaster));
+            uiCanvas = canvasObject.GetComponent<Canvas>();
+            if (uiCanvas == null) uiCanvas = canvasObject.AddComponent<Canvas>();
+            if (canvasObject.GetComponent<GraphicRaycaster>() == null)
+                canvasObject.AddComponent<GraphicRaycaster>();
+            uiCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+            uiCanvas.worldCamera = worldCamera;
+            uiCanvas.planeDistance = 1f;
+            uiCanvas.sortingOrder = 100;
+            uiCanvas.pixelPerfect = true;
+            var scaler = canvasObject.GetComponent<CanvasScaler>();
+            if (scaler == null) scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            if (EventSystem.current == null)
+                new GameObject("UI EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            uiRoot = new GameObject("1280 × 720 Layout", typeof(RectTransform))
+                .GetComponent<RectTransform>();
+            uiRoot.SetParent(uiCanvas.transform, false);
+            uiRoot.anchorMin = uiRoot.anchorMax = new Vector2(.5f, .5f);
+            uiRoot.pivot = new Vector2(.5f, .5f);
+            uiRoot.sizeDelta = new Vector2(1280, 720);
+            uiRoot.anchoredPosition = Vector2.zero;
+            uiParent = uiRoot;
+            uiViewport = new GameObject("Gene Tree Viewport", typeof(RectTransform),
+                typeof(RectMask2D)).GetComponent<RectTransform>();
+            uiViewport.SetParent(uiRoot, false);
+            SetUiRect(uiViewport, new Rect(73, 145, 1135, 501));
+            uiScrollContent = new GameObject("Gene Tree Content", typeof(RectTransform))
+                .GetComponent<RectTransform>();
+            uiScrollContent.SetParent(uiViewport, false);
+            uiScrollContent.anchorMin = uiScrollContent.anchorMax = new Vector2(0, 1);
+            uiScrollContent.pivot = new Vector2(0, 1);
+            uiViewport.gameObject.SetActive(false);
+        }
+
+        private void LateUpdate()
+        {
+            if (uiCanvas == null || font == null) return;
             EnsureStyles();
-            var oldMatrix = GUI.matrix;
-            float scale = Mathf.Min(UnityEngine.Screen.width / 1280f, UnityEngine.Screen.height / 720f);
-            GUI.matrix = Matrix4x4.TRS(new Vector3((UnityEngine.Screen.width - 1280 * scale) * .5f, (UnityEngine.Screen.height - 720 * scale) * .5f, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+            uiCanvas.GetComponent<CanvasScaler>().scaleFactor = Mathf.Min(
+                UnityEngine.Screen.width / 1280f, UnityEngine.Screen.height / 720f);
+            usedImages = usedTexts = usedButtons = 0;
+            uiParent = uiRoot;
+            uiViewport.gameObject.SetActive(screen == Screen.Evolution);
             if (screen == Screen.Title) DrawTitle();
             else if (screen == Screen.GeneBank) DrawGeneBank();
             else if (screen == Screen.Result) DrawResult();
@@ -3513,7 +3596,9 @@ namespace CrabEvolution
                 if (screen == Screen.EcologyChoice) DrawEcologyChoice();
                 if (screen == Screen.Pause) DrawPause();
             }
-            GUI.matrix = oldMatrix;
+            for (int i = usedImages; i < uiImages.Count; i++) uiImages[i].gameObject.SetActive(false);
+            for (int i = usedTexts; i < uiTexts.Count; i++) uiTexts[i].gameObject.SetActive(false);
+            for (int i = usedButtons; i < uiButtons.Count; i++) uiButtons[i].gameObject.SetActive(false);
         }
 
         private void EnsureStyles()
@@ -3536,12 +3621,15 @@ namespace CrabEvolution
         }
         private GUIStyle NewStyle(int size, Color color, FontStyle weight)
         {
-            return new GUIStyle(GUI.skin.label) { font = font, fontSize = size, fontStyle = weight,
+            return new GUIStyle { font = font, fontSize = size, fontStyle = weight,
                 normal = { textColor = color }, wordWrap = true, richText = false };
         }
         private void Fill(Rect rect, Color color)
         {
-            Color old = GUI.color; GUI.color = color; GUI.DrawTexture(rect, white); GUI.color = old;
+            var image = AcquireImage(rect);
+            image.sprite = null;
+            image.color = color;
+            image.preserveAspect = false;
         }
         private void Panel(Rect rect)
         {
@@ -3555,12 +3643,26 @@ namespace CrabEvolution
         }
         private bool ActionButton(Rect rect, string text, Color color)
         {
-            bool hover = rect.Contains(Event.current.mousePosition);
             Fill(new Rect(rect.x + 3, rect.y + 4, rect.width, rect.height), new Color(0, 0, 0, .4f));
-            Fill(rect, hover ? Color.Lerp(color, Color.white, .16f) : color);
+            var uiButton = AcquireButton(rect);
+            var background = uiButton.GetComponent<Image>();
+            background.color = Color.white;
+            var colors = uiButton.colors;
+            colors.normalColor = color;
+            colors.highlightedColor = Color.Lerp(color, Color.white, .16f);
+            colors.pressedColor = Color.Lerp(color, Color.black, .18f);
+            colors.selectedColor = color;
+            colors.fadeDuration = .08f;
+            uiButton.colors = colors;
+            string action = rect.x + ":" + rect.y + ":" + text;
+            uiButton.onClick.RemoveAllListeners();
+            uiButton.onClick.AddListener(() => queuedUiAction = action);
             Fill(new Rect(rect.x + 2, rect.y + 2, rect.width - 4, 3), new Color(1f, 1f, 1f, .24f));
             Border(rect, Color.Lerp(color, Color.white, .35f), 2);
-            return GUI.Button(rect, text, button);
+            Text(rect, text, button);
+            if (queuedUiAction != action) return false;
+            queuedUiAction = null;
+            return true;
         }
         private void Border(Rect rect, Color color, float thickness)
         {
@@ -3572,9 +3674,10 @@ namespace CrabEvolution
         private void SpriteArt(Rect rect, string spriteId, Color tint)
         {
             if (!sprites.ContainsKey(spriteId)) return;
-            Color old = GUI.color; GUI.color = tint;
-            GUI.DrawTexture(rect, sprites[spriteId].texture, ScaleMode.ScaleToFit, true);
-            GUI.color = old;
+            var image = AcquireImage(rect);
+            image.sprite = sprites[spriteId];
+            image.color = tint;
+            image.preserveAspect = true;
         }
         private void Keycap(float x, float y, string key, string action, float width = 114)
         {
@@ -3584,7 +3687,94 @@ namespace CrabEvolution
             Text(new Rect(x, y, 34, 27), key, keyStyle);
             Text(new Rect(x + 42, y + 3, width - 42, 24), action, tiny);
         }
-        private void Text(Rect rect, string value, GUIStyle style) => GUI.Label(rect, value, style);
+        private void Text(Rect rect, string value, GUIStyle style)
+        {
+            var text = AcquireText(rect);
+            text.text = value;
+            text.font = font;
+            text.fontSize = style.fontSize;
+            text.fontStyle = style.fontStyle;
+            text.color = style.normal.textColor;
+            text.alignment = style.alignment;
+            text.horizontalOverflow = style.wordWrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+        }
+        private static void SetUiRect(RectTransform target, Rect rect)
+        {
+            target.anchorMin = target.anchorMax = new Vector2(0, 1);
+            target.pivot = new Vector2(0, 1);
+            target.anchoredPosition = new Vector2(rect.x, -rect.y);
+            target.sizeDelta = new Vector2(rect.width, rect.height);
+        }
+        private Image AcquireImage(Rect rect)
+        {
+            if (usedImages == uiImages.Count)
+            {
+                var obj = new GameObject("2D Panel Image", typeof(RectTransform), typeof(Image));
+                var image = obj.GetComponent<Image>();
+                image.raycastTarget = false;
+                uiImages.Add(image);
+            }
+            var result = uiImages[usedImages++];
+            if (result.transform.parent != uiParent) result.transform.SetParent(uiParent, false);
+            result.gameObject.SetActive(true);
+            SetUiRect(result.rectTransform, rect);
+            result.transform.SetAsLastSibling();
+            return result;
+        }
+        private UiText AcquireText(Rect rect)
+        {
+            if (usedTexts == uiTexts.Count)
+            {
+                var obj = new GameObject("2D Canvas Text", typeof(RectTransform), typeof(UiText));
+                var text = obj.GetComponent<UiText>();
+                text.raycastTarget = false;
+                uiTexts.Add(text);
+            }
+            var result = uiTexts[usedTexts++];
+            if (result.transform.parent != uiParent) result.transform.SetParent(uiParent, false);
+            result.gameObject.SetActive(true);
+            SetUiRect(result.rectTransform, rect);
+            result.transform.SetAsLastSibling();
+            return result;
+        }
+        private Button AcquireButton(Rect rect)
+        {
+            if (usedButtons == uiButtons.Count)
+            {
+                var obj = new GameObject("2D Canvas Button", typeof(RectTransform),
+                    typeof(Image), typeof(Button));
+                var button = obj.GetComponent<Button>();
+                button.targetGraphic = obj.GetComponent<Image>();
+                uiButtons.Add(button);
+            }
+            var result = uiButtons[usedButtons++];
+            if (result.transform.parent != uiParent) result.transform.SetParent(uiParent, false);
+            result.gameObject.SetActive(true);
+            SetUiRect((RectTransform)result.transform, rect);
+            result.transform.SetAsLastSibling();
+            return result;
+        }
+        private void BeginCanvasScrollView(Rect viewport, float contentHeight)
+        {
+            uiViewport.SetAsLastSibling();
+            SetUiRect(uiViewport, viewport);
+            float scale = uiCanvas.GetComponent<CanvasScaler>().scaleFactor;
+            float offsetX = (UnityEngine.Screen.width - 1280 * scale) * .5f;
+            float offsetY = (UnityEngine.Screen.height - 720 * scale) * .5f;
+            var mouse = new Vector2(Input.mousePosition.x,
+                UnityEngine.Screen.height - Input.mousePosition.y);
+            var viewportOnScreen = new Rect(offsetX + viewport.x * scale,
+                offsetY + viewport.y * scale, viewport.width * scale, viewport.height * scale);
+            if (viewportOnScreen.Contains(mouse))
+                evolutionScroll.y -= Input.mouseScrollDelta.y * 42f;
+            evolutionScroll.y = Mathf.Clamp(evolutionScroll.y, 0,
+                Mathf.Max(0, contentHeight - viewport.height));
+            uiScrollContent.sizeDelta = new Vector2(1110, contentHeight);
+            uiScrollContent.anchoredPosition = new Vector2(0, evolutionScroll.y);
+            uiParent = uiScrollContent;
+        }
+        private void EndCanvasScrollView() => uiParent = uiRoot;
         private void Bar(Rect rect, float value, Color color)
         {
             Fill(rect, new Color(.11f, .20f, .21f, .98f));
@@ -3894,8 +4084,7 @@ namespace CrabEvolution
                 new Color(.47f,.77f,.53f), new Color(.49f,.79f,.87f) };
             int rows = branches.Max(branch => CrabData.Nodes.Count(node => node.Branch == branch));
             float contentHeight = Mathf.Max(500, 55 + rows * 84);
-            evolutionScroll = GUI.BeginScrollView(new Rect(73, 145, 1135, 501), evolutionScroll,
-                new Rect(0, 0, 1110, contentHeight));
+            BeginCanvasScrollView(new Rect(73, 145, 1135, 501), contentHeight);
             for (int c = 0; c < 4; c++)
             {
                 float x = c * 278;
@@ -3926,7 +4115,7 @@ namespace CrabEvolution
                     }
                 }
             }
-            GUI.EndScrollView();
+            EndCanvasScrollView();
         }
 
         private void DrawPause()
