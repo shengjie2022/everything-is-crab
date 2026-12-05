@@ -5,7 +5,7 @@ Unity 2022.3.22f1 的 Windows 单人试玩工程。玩法参考《Everything is 
 ## 运行
 
 1. 在 Unity Hub 打开 `CrabEvolutionUnity`，进入 `Assets/Scenes/CrabEvolution.unity`，点击 Play。
-2. Windows 可执行版在 `Builds/Windows-1.0.3/CrabEvolution2.exe`。当前机器的 Unity 批处理授权失效，因此这个包沿用已验证的 Unity Player，替换为从 1.0.3 源码编译的游戏程序集。构建菜单 `Tools → Crab Evolution` 可在授权恢复后重新完整构建。
+2. Windows 试玩版可从 [GitHub Release](https://github.com/shengjie2022/everything-is-crab/releases/tag/v1.0.3-demo) 下载，解压后运行 `CrabEvolution2.exe`。本地构建目录为 `Builds/Windows-1.0.3`，不纳入 Git。当前机器的 Unity 批处理授权失效，因此试玩包沿用已验证的 Unity Player，替换为从 1.0.3 源码编译的游戏程序集。构建菜单 `Tools → Crab Evolution` 可在授权恢复后重新完整构建。
 
 五种战斗构筑的角色预览见 `Docs/build-playstyles-0.9.0.png`。初始形态与潮线分支的对比见 `Docs/soft-form-comparison-0.8.0.png`，软体动作见 `Docs/soft-body-motion-0.8.0.gif`，海岸实机场景见 `Docs/coast-runtime-0.8.0.png`。
 本版进化界面见 `Docs/choice-ui-1.0.0.png`，荒棘蝎定向预警见 `Docs/predator-warning-1.0.0.png`。

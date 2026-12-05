@@ -10,4 +10,4 @@ Unity 2022.3.22f1 工程位于 [CrabEvolutionUnity](CrabEvolutionUnity/README.md
 
 ![潮线试炼画面](CrabEvolutionUnity/Docs/coast-trial-1.0.3.png)
 
-玩法规则、操作方式与版本限制见 [Unity 工程说明](CrabEvolutionUnity/README.md)；本轮决策设计见 [前三分钟决策闭环](CrabEvolutionUnity/Docs/《蟹化进化2》前三分钟决策闭环%20v2.2.md)。
+下载：[Windows 试玩包](https://github.com/shengjie2022/everything-is-crab/releases/download/v1.0.3-demo/CrabEvolution2-Windows-1.0.3.zip) · [Unity 工程包](https://github.com/shengjie2022/everything-is-crab/releases/download/v1.0.3-demo/CrabEvolution2-Unity-Project-1.0.3.zip)。玩法规则、操作方式与版本限制见 [Unity 工程说明](CrabEvolutionUnity/README.md)；本轮决策设计见 [前三分钟决策闭环](CrabEvolutionUnity/Docs/《蟹化进化2》前三分钟决策闭环%20v2.2.md)。
