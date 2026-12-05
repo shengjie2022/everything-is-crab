@@ -68,6 +68,10 @@ namespace CrabEvolution
         }
 
         private const float WorldHalfWidth = 48f, WorldHalfHeight = 32f;
+        // Creature coordinates were authored in a 64 px space. Give limbs room to extend
+        // beyond that space before trimming the final sprite to its visible bounds.
+        private const int CreatureCanvasSize = 96;
+        private const int CreatureCanvasPadding = 16;
         private static readonly float[] EnemyVisualSizes = {
             1.08f, .96f, 1.49f,
             1.16f, 1.21f, 1.61f,
@@ -389,20 +393,28 @@ namespace CrabEvolution
                     Mathf.Abs(enemy.Object.transform.localScale.x - enemy.VisualScale) < .06f)));
             StartRun();
             bool softStart = CurrentFormName() == "软体幼体" &&
-                sprites["player"].texture.GetPixel(5, 45).a < .1f &&
-                sprites["crab"].texture.GetPixel(5, 45).a > .1f &&
+                HasClearSpriteBorder(sprites["player"]) &&
+                HasClearSpriteBorder(sprites["crab"]) &&
                 !playerFrames[0].texture.GetPixels32().SequenceEqual(sprites["crab"].texture.GetPixels32());
             var larvaPixels = playerFrames[0].texture.GetPixels32();
-            int minX = 64, minY = 64, maxX = 0, maxY = 0;
-            for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
-                if (larvaPixels[y * 64 + x].a > 0)
+            int larvaWidth = playerFrames[0].texture.width;
+            int larvaHeight = playerFrames[0].texture.height;
+            int minX = larvaWidth, minY = larvaHeight, maxX = 0, maxY = 0;
+            for (int y = 0; y < larvaHeight; y++) for (int x = 0; x < larvaWidth; x++)
+                if (larvaPixels[y * larvaWidth + x].a > 0)
                 {
                     minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
                     minY = Mathf.Min(minY, y); maxY = Mathf.Max(maxY, y);
                 }
             bool elongatedLarva = maxY - minY > (maxX - minX) * 1.3f;
+            bool clearCreatureEdges = playerFrames.All(HasClearSpriteBorder) &&
+                bossFrames.All(HasClearSpriteBorder) &&
+                enemyFrames.All(frames => frames.All(HasClearSpriteBorder)) &&
+                sprites.Where(entry => entry.Key == "crab" || entry.Key.StartsWith("form_"))
+                    .All(entry => HasClearSpriteBorder(entry.Value));
             Debug.Log("[CrabSmoke] soft-start=" + softStart +
                 " elongated-larva=" + elongatedLarva +
+                " clear-creature-edges=" + clearCreatureEdges +
                 " base-name=" + CrabData.ById["base"].Name +
                 " first-form=" + CurrentFormName());
             RunBuildSmokeCheck();
@@ -2346,16 +2358,8 @@ namespace CrabEvolution
             for (int i = 0; i < ids.Length; i++)
             {
                 var texture = sprites[ids[i]].texture;
-                for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
-                {
-                    var pixel = texture.GetPixel(x, y);
-                    int tx = i % columns * tile + x * 2;
-                    int ty = (rows - 1 - i / columns) * tile + y * 2;
-                    atlas.SetPixel(tx, ty, pixel.a > 0 ? pixel : dark);
-                    atlas.SetPixel(tx + 1, ty, pixel.a > 0 ? pixel : dark);
-                    atlas.SetPixel(tx, ty + 1, pixel.a > 0 ? pixel : dark);
-                    atlas.SetPixel(tx + 1, ty + 1, pixel.a > 0 ? pixel : dark);
-                }
+                BlitSpriteToAtlas(atlas, texture, i % columns * tile,
+                    (rows - 1 - i / columns) * tile, tile);
             }
             atlas.Apply();
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
@@ -2391,17 +2395,8 @@ namespace CrabEvolution
             for (int row = 0; row < rows.Length; row++) for (int frame = 0; frame < 5; frame++)
             {
                 var texture = rows[row][frame].texture;
-                for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
-                {
-                    var pixel = texture.GetPixel(x, y);
-                    if (pixel.a <= 0) continue;
-                    int tx = frame * tile + x * 2;
-                    int ty = (rows.Length - 1 - row) * tile + y * 2;
-                    atlas.SetPixel(tx, ty, pixel);
-                    atlas.SetPixel(tx + 1, ty, pixel);
-                    atlas.SetPixel(tx, ty + 1, pixel);
-                    atlas.SetPixel(tx + 1, ty + 1, pixel);
-                }
+                BlitSpriteToAtlas(atlas, texture, frame * tile,
+                    (rows.Length - 1 - row) * tile, tile);
             }
             atlas.Apply();
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
@@ -2421,22 +2416,31 @@ namespace CrabEvolution
             for (int i = 0; i < ids.Length; i++)
             {
                 var source = sprites[ids[i]].texture;
-                for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
-                {
-                    Color pixel = source.GetPixel(x, y);
-                    if (pixel.a <= 0) continue;
-                    int tx = i * tile + x * 2, ty = y * 2;
-                    atlas.SetPixel(tx, ty, pixel);
-                    atlas.SetPixel(tx + 1, ty, pixel);
-                    atlas.SetPixel(tx, ty + 1, pixel);
-                    atlas.SetPixel(tx + 1, ty + 1, pixel);
-                }
+                BlitSpriteToAtlas(atlas, source, i * tile, 0, tile);
             }
             atlas.Apply();
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             File.WriteAllBytes(path, atlas.EncodeToPNG());
             Debug.Log("[CrabBuildArt] " + path);
             Application.Quit();
+        }
+
+        private static void BlitSpriteToAtlas(Texture2D atlas, Texture2D source,
+            int tileX, int tileY, int tileSize)
+        {
+            float scale = Mathf.Min(2f, (tileSize - 8f) / source.width,
+                (tileSize - 8f) / source.height);
+            int width = Mathf.RoundToInt(source.width * scale);
+            int height = Mathf.RoundToInt(source.height * scale);
+            int left = tileX + (tileSize - width) / 2;
+            int bottom = tileY + (tileSize - height) / 2;
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
+            {
+                var pixel = source.GetPixel(Mathf.Min(source.width - 1,
+                    Mathf.FloorToInt(x / scale)), Mathf.Min(source.height - 1,
+                    Mathf.FloorToInt(y / scale)));
+                if (pixel.a > 0) atlas.SetPixel(left + x, bottom + y, pixel);
+            }
         }
 
         private IEnumerator CaptureAfterFrame()
@@ -2529,7 +2533,7 @@ namespace CrabEvolution
         private Sprite MakeCreatureSprite(Color body, int shape, bool tentacles = false, bool wings = false,
             bool spine = false, HashSet<string> traits = null, int frame = 0)
         {
-            const int size = 64;
+            const int size = CreatureCanvasSize;
             var pixels = new Color[size * size];
             Color shade = Color.Lerp(body, Color.black, .52f);
             Color light = Color.Lerp(body, Color.white, .42f);
@@ -2848,7 +2852,7 @@ namespace CrabEvolution
 
         private Sprite MakeEnemySprite(int kind, Color body, int frame = 0)
         {
-            const int size = 64;
+            const int size = CreatureCanvasSize;
             int archetype = new[] { 0, 4, 1, 2, 1, 3, 4, 0, 5, 6, 1, 7 }[kind];
             int gait = frame == 1 ? 4 : frame == 3 ? -4 : frame == 2 ? 2 : 0;
             bool attacking = frame == 4;
@@ -3314,6 +3318,7 @@ namespace CrabEvolution
         }
         private static void Ellipse(Color[] p, int size, int cx, int cy, int rx, int ry, Color color)
         {
+            if (size == CreatureCanvasSize) { cx += CreatureCanvasPadding; cy += CreatureCanvasPadding; }
             for (int y = Mathf.Max(0, cy - ry); y <= Mathf.Min(size - 1, cy + ry); y++)
                 for (int x = Mathf.Max(0, cx - rx); x <= Mathf.Min(size - 1, cx + rx); x++)
                 {
@@ -3336,13 +3341,53 @@ namespace CrabEvolution
         }
         private static Sprite SpriteFromPixels(Color[] pixels, int size)
         {
+            if (size == CreatureCanvasSize)
+            {
+                int left = size, right = -1, bottom = size, top = -1;
+                for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+                    if (pixels[y * size + x].a > .01f)
+                    {
+                        left = Mathf.Min(left, x); right = Mathf.Max(right, x);
+                        bottom = Mathf.Min(bottom, y); top = Mathf.Max(top, y);
+                    }
+                if (right >= left)
+                {
+                    const int clearBorder = 4;
+                    left = Mathf.Max(0, left - clearBorder); right = Mathf.Min(size - 1, right + clearBorder);
+                    bottom = Mathf.Max(0, bottom - clearBorder); top = Mathf.Min(size - 1, top + clearBorder);
+                    int width = right - left + 1, height = top - bottom + 1;
+                    var trimmed = new Color[width * height];
+                    for (int y = 0; y < height; y++)
+                        Array.Copy(pixels, (y + bottom) * size + left, trimmed, y * width, width);
+                    var cropped = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                    cropped.filterMode = FilterMode.Point;
+                    cropped.wrapMode = TextureWrapMode.Clamp;
+                    cropped.SetPixels(trimmed); cropped.Apply();
+                    // Keep every animation frame anchored to the original logical centre.
+                    var pivot = new Vector2((size * .5f - left) / width, (size * .5f - bottom) / height);
+                    return Sprite.Create(cropped, new Rect(0, 0, width, height), pivot, 64);
+                }
+            }
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
             tex.SetPixels(pixels); tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(.5f, .5f), 64);
         }
+        private static bool HasClearSpriteBorder(Sprite sprite)
+        {
+            var texture = sprite.texture;
+            for (int x = 0; x < texture.width; x++)
+                if (texture.GetPixel(x, 0).a > .01f ||
+                    texture.GetPixel(x, texture.height - 1).a > .01f) return false;
+            for (int y = 0; y < texture.height; y++)
+                if (texture.GetPixel(0, y).a > .01f ||
+                    texture.GetPixel(texture.width - 1, y).a > .01f) return false;
+            return true;
+        }
         private static void Disk(Color[] pixels, int width, float cx, float cy, float radius, Color color)
         {
+            if (width == CreatureCanvasSize) { cx += CreatureCanvasPadding; cy += CreatureCanvasPadding; }
             int minX = Mathf.Max(0, Mathf.FloorToInt(cx - radius)), maxX = Mathf.Min(width - 1, Mathf.CeilToInt(cx + radius));
             int minY = Mathf.Max(0, Mathf.FloorToInt(cy - radius)), maxY = Mathf.Min(width - 1, Mathf.CeilToInt(cy + radius));
             for (int y = minY; y <= maxY; y++) for (int x = minX; x <= maxX; x++)
